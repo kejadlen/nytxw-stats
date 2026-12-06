@@ -7,6 +7,29 @@ require_relative "crosswords"
 LOGGER = Logger.new(STDOUT)
 LOGGER.level = Logger::INFO
 
+# Memoized so backfill runs a `!` command once, not once per date.
+def nyt_s
+  @nyt_s ||= read_nyt_s
+end
+
+# NYT_S holds the NYT-S cookie, or `!` followed by a command that prints it.
+def read_nyt_s
+  value = ENV.fetch("NYT_S", "")
+  if value.empty?
+    raise "NYT_S is unset or empty. Set it to the NYT-S cookie, or to `!` followed by a command that prints it."
+  end
+  return value unless value.start_with?("!")
+
+  cmd = value.delete_prefix("!")
+  out, status = Open3.capture2(cmd)
+  raise "The NYT_S command failed (#{status}): #{cmd}" unless status.success?
+
+  cookie = out.strip
+  raise "The NYT_S command printed nothing to stdout: #{cmd}" if cookie.empty?
+
+  cookie
+end
+
 desc "Bootstrap the crossword data from the given start year"
 task :bootstrap, [:start] do |t, args|
   args.with_defaults(start: Date.today.year)
@@ -83,7 +106,7 @@ task :fetch, [:date] do |t, args|
   date = Date.iso8601(args.fetch(:date))
   LOGGER.info("Fetching #{date}")
 
-  nyt = NYT.new(ENV.fetch("NYT_S"))
+  nyt = NYT.new(nyt_s)
   begin
     updated = nyt.fetch(date)
   rescue NYT::PuzzleNotFound => e
