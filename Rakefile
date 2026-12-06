@@ -7,9 +7,9 @@ require_relative "crosswords"
 LOGGER = Logger.new(STDOUT)
 LOGGER.level = Logger::INFO
 
-# Memoized so backfill runs a `!` command once, not once per date.
-def nyt_s
-  @nyt_s ||= read_nyt_s
+# Shared so backfill reads NYT_S and loads the puzzle list once, not per date.
+def nyt
+  @nyt ||= NYT.new(read_nyt_s)
 end
 
 # NYT_S holds the NYT-S cookie, or `!` followed by a command that prints it.
@@ -106,7 +106,6 @@ task :fetch, [:date] do |t, args|
   date = Date.iso8601(args.fetch(:date))
   LOGGER.info("Fetching #{date}")
 
-  nyt = NYT.new(nyt_s)
   begin
     updated = nyt.fetch(date)
   rescue NYT::PuzzleNotFound => e
