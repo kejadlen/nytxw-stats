@@ -60,7 +60,7 @@ class NYT
     date_start = last_date + 1
     date_end = date_start >> 3 # 3 months
 
-    resp = get("crosswords/v3/55348624/puzzles.json?date_start=#{date_start}&date_end=#{date_end}")
+    resp = get("crosswords/v3/puzzles.json?date_start=#{date_start}&date_end=#{date_end}")
     json = JSON.parse(resp.body)
     unless json.is_a?(Hash)
       raise ProbablyNotAuthed,
