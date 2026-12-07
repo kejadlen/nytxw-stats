@@ -5,7 +5,10 @@ require "net/http"
 class NYT
   API = "https://www.nytimes.com/svc"
 
+  ATTEMPTS = 4
+
   ProbablyNotAuthed = Class.new(StandardError)
+  APIError = Class.new(StandardError)
 
   # Raised when there is nothing to save for a date: either the NYT hasn't
   # published a crossword for it, or the crossword is published but unstarted,
@@ -22,8 +25,6 @@ class NYT
     id = puzzle_id(date)
 
     resp = get("games/state/crossword_daily/latests?puzzle_ids=#{id}")
-    raise ProbablyNotAuthed if resp.code == "403"
-
     states = JSON.parse(resp.body).fetch("states")
     state = states.find {|s| s.fetch("puzzle_id").to_s == id.to_s }
     if state.nil?
@@ -39,7 +40,31 @@ class NYT
 
   def get(path)
     uri = URI("#{API}/#{path}")
-    Net::HTTP.get_response(uri, {cookie: "NYT-S=#@nyt_s"})
+
+    resp, attempts = nil, 0
+    loop do
+      sleep(2**attempts) if attempts > 0
+      attempts += 1
+      resp = Net::HTTP.get_response(uri, {cookie: "NYT-S=#@nyt_s"})
+      break unless retryable?(resp) && attempts < ATTEMPTS
+    end
+
+    if resp.code == "403"
+      raise ProbablyNotAuthed,
+        "The NYT returned HTTP 403 for #{uri.path}. " \
+        "The NYT-S cookie is likely invalid or expired; run `rake cookie` to refresh it."
+    end
+    unless resp.is_a?(Net::HTTPSuccess)
+      raise APIError,
+        "GET #{uri} returned HTTP #{resp.code} after #{attempts} attempt(s): #{resp.body.to_s.strip[0, 200]}"
+    end
+
+    resp
+  end
+
+  # The NYT edge routes some requests to a backend that 404s on valid paths.
+  def retryable?(resp)
+    resp.code == "404" || resp.is_a?(Net::HTTPServerError)
   end
 
   def puzzle_id(date)
