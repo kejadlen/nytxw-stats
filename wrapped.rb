@@ -8,6 +8,8 @@ require_relative "puzzle"
 # wrapped.html.erb; the charts draw in the browser from #chart_data.
 class Wrapped
   WEEK = [1, 2, 3, 4, 5, 6, 0].freeze
+  # Anything faster is a timer glitch, like the 9-second 2014-03-10 save.
+  MIN_SECONDS = 60
   TEMPLATE = File.join(__dir__, "wrapped.html.erb")
 
   # Times are compared in the local zone, so set TZ to change whose evening
@@ -16,27 +18,32 @@ class Wrapped
     def same_day? = !finished_at.nil? && finished_at.to_date <= date
   end
 
-  def self.render(year, dir: File.join(__dir__, "data"))
-    puzzles = Dir["#{dir}/*/*.json"].to_h {|path|
+  def self.load(dir = File.join(__dir__, "data"))
+    Dir["#{dir}/*/*.json"].to_h {|path|
       y, m, d = path.match(%r{(\d{4})/(\d\d)-(\d\d)\.json\z}).captures.map(&:to_i)
       [Date.new(y, m, d), Puzzle.load(path)]
     }
-    new(puzzles, year).render
   end
 
-  attr_reader :year, :first, :last, :solves
+  def self.solve?(puzzle) = puzzle.complete? && puzzle.solve_seconds.to_i >= MIN_SECONDS
+
+  # Years with at least one solve, the ones that can have a page.
+  def self.years(puzzles) = puzzles.select { solve?(_2) }.keys.map(&:year).uniq.sort
+
+  attr_reader :year, :first, :last, :solves, :page_years
 
   def initialize(puzzles, year)
     @year = year
     @puzzles = puzzles
     @all = puzzles.filter_map {|date, p|
-      next unless p.complete? && p.solve_seconds.to_i.positive?
+      next unless self.class.solve?(p)
       Solve.new(date:, seconds: p.solve_seconds, finished_at: p.finished_at&.localtime)
     }.sort_by(&:date)
     @by_date = @all.to_h { [_1.date, _1] }
     @solves = @all.select { _1.date.year == year }
     raise ArgumentError, "There are no solved puzzles in #{year}." if @solves.empty?
 
+    @page_years = self.class.years(puzzles)
     @prior = @all.select { _1.date.year == year - 1 }
     @first = Date.new(year, 1, 1)
     @last = [Date.new(year, 12, 31), puzzles.keys.select { _1.year == year }.max].min
@@ -49,7 +56,7 @@ class Wrapped
       solve = @by_date[d]
       status =
         if solve then solve.same_day? ? :day : :late
-        elsif @puzzles[d]&.solve_seconds.to_i.positive? then :open
+        elsif (p = @puzzles[d]) && !p.complete? && p.solve_seconds.to_i.positive? then :open
         else :none
         end
       [d, status]
@@ -59,6 +66,9 @@ class Wrapped
   def late = @solves.reject(&:same_day?)
   def unfinished = days.select { _2 == :open }.map(&:first)
   def unsaved = days.count { _2 == :none }
+
+  # The newest save is unfinished, so it's probably being solved right now.
+  def in_progress? = last == @puzzles.keys.max && days.last[1] == :open
 
   def total_seconds = @solves.sum(&:seconds)
   def mean_seconds = total_seconds.fdiv(@solves.size)

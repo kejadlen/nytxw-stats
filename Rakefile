@@ -101,17 +101,30 @@ task :cookie do
   LOGGER.info("Updated NYT_S secret")
 end
 
-desc "Render a year-in-review page to out/wrapped-YEAR.html"
+def write_wrapped(puzzles, year)
+  mkdir_p "site", verbose: false
+  path = "site/#{year}.html"
+  File.write(path, Wrapped.new(puzzles, year).render)
+  LOGGER.info("Wrote #{path}")
+  path
+end
+
+desc "Render a year-in-review page to site/YEAR.html"
 task :wrapped, [:year] do |t, args|
   require_relative "wrapped"
 
   args.with_defaults(year: Date.today.year)
-  year = Integer(args.year)
+  write_wrapped(Wrapped.load, Integer(args.year))
+end
 
-  mkdir_p "out"
-  path = "out/wrapped-#{year}.html"
-  File.write(path, Wrapped.render(year))
-  LOGGER.info("Wrote #{path}")
+desc "Render every year's page to site/, with the latest as index.html"
+task :site do
+  require_relative "wrapped"
+
+  puzzles = Wrapped.load
+  paths = Wrapped.years(puzzles).map { write_wrapped(puzzles, _1) }
+  cp paths.last, "site/index.html", verbose: false
+  LOGGER.info("Copied #{paths.last} to site/index.html")
 end
 
 desc "Fetch the crossword data for a given date"
