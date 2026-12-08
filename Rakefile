@@ -7,7 +7,7 @@ require_relative "crosswords"
 LOGGER = Logger.new(STDOUT)
 LOGGER.level = Logger::INFO
 
-# Shared so backfill reads NYT_S and loads the puzzle list once, not per date.
+# Shared so backfill reads NYT_S once, not per date.
 def nyt
   @nyt ||= NYT.new(read_nyt_s)
 end
