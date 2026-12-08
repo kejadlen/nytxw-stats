@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crossword year <%= year %></title>
+<meta name="claude:search" content="A year-in-review story of one person's daily crossword solving in <%= year %>, shown as full-screen cards you scroll through one at a time. Each card states one figure, such as puzzles finished, the longest streak, total solving time, the hour solves happen, and per-weekday times, set as digits in crossword squares on flat colour fields. Similar to an annual music recap or a year-wrapped summary.">
+<style>
+/* VOICE  Gloss, the personal system: plain statements, mono catalog rules, flat paper and ink.
+   IDEA   A year-end recap told as a crossword: each card is a clue with its enumeration, the answer filled into grid squares.
+   PICTURE The year itself as a 7-row grid (missed days are black squares), plus answers typed into cells.
+   COLOUR Gloss stock and ink; each full-screen card takes one sanctioned accent as a flat field, so no view holds two.
+   TYPE   Gloss system faces: UI sans at poster size for answers, mono for rules, figures and labels. LAYOUT: one card per screen, scroll-snapped, story bars on top. */
+:root{color-scheme:light dark;
+  --page:light-dark(#f2f1ee,#0e0e0d);--card:light-dark(#f9f8f6,#151412);--fill:light-dark(#e8e7e3,#1d1c1a);
+  --hair:light-dark(#cdcbc6,#2c2b28);--ink:light-dark(#161512,#eae8e4);--ink2:light-dark(#4f4d48,#a5a39e);--ink3:light-dark(#6a6862,#8c8a85);
+  --clay:#9a5a3c;--blue:#2b4a78;--ochre:#93701f;--plum:#6a3a5c;--teal:#3a6a63;--black:#161512;--sq:#f9f8f6;
+  --text:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.2,0,0,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-snap-type:y proximity}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.6 var(--text);overflow-x:clip}
+.bars{position:fixed;inset:0 0 auto;z-index:5;display:flex;gap:4px;padding:10px max(5vw,16px,(100% - 1080px)/2) 0;pointer-events:none}
+.bars button{flex:1;height:24px;padding:10px 0;border:0;background:none;cursor:pointer;pointer-events:auto}
+.bars button::after{content:"";display:block;height:3px;border-radius:3px;background:color-mix(in srgb,var(--on,#888) 30%,transparent)}
+.bars button.on::after{background:var(--on,#888)}
+.bars button:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+section{min-height:100svh;scroll-snap-align:start;padding:72px max(5vw,16px,(100% - 1080px)/2) 48px;display:flex;flex-direction:column;justify-content:center;gap:28px;color:var(--fg);background:var(--bg);--fg:#f9f8f6;--rule:currentColor}
+.k-ink{--bg:var(--black)}.k-clay{--bg:var(--clay)}.k-blue{--bg:var(--blue)}.k-ochre{--bg:var(--ochre)}.k-plum{--bg:var(--plum)}.k-teal{--bg:var(--teal)}
+.k-paper{--bg:var(--page);--fg:var(--ink)}
+h2{display:flex;justify-content:space-between;gap:16px;margin:0;font:500 13px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.1em;padding-bottom:8px;border-bottom:1px solid var(--rule)}
+h2 .en{flex:none;letter-spacing:.04em}
+.lede{margin:0;font:500 clamp(26px,4.4vw,46px)/1.08 var(--text);letter-spacing:-.03em;text-wrap:balance;max-width:22ch}
+.note{margin:0;max-width:60ch;color:color-mix(in srgb,var(--fg) 86%,transparent)}
+.k-paper .note{color:var(--ink2)}
+.ans{display:flex;flex-wrap:wrap;align-items:flex-end;gap:clamp(4px,.8vw,8px)}
+.cell{position:relative;width:var(--c,clamp(58px,15vw,132px));aspect-ratio:1;display:grid;place-items:center;background:var(--sq);color:var(--black);border-radius:3px;font:500 calc(var(--c,clamp(58px,15vw,132px))*.72)/1 var(--text);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cell sup{position:absolute;top:6%;left:9%;font:500 max(11px,calc(var(--c,clamp(58px,15vw,132px))*.14))/1 var(--mono);letter-spacing:0}
+.cell b{font-weight:inherit;transition:opacity .2s var(--ease),transform .25s var(--ease)}
+.pending .cell b{opacity:0;transform:translateY(12%)}
+.punct{font:500 clamp(40px,10vw,96px)/1 var(--text);padding-bottom:.08em}
+.unit{font:500 clamp(18px,2.4vw,26px)/1.2 var(--text);padding:0 0 .4em .2em}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 48px;align-items:end}
+.ledger{margin:0;padding:0;list-style:none;font:14px/1.4 var(--mono)}
+.ledger li{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid color-mix(in srgb,var(--fg) 28%,transparent)}
+.k-paper .ledger li{border-color:var(--hair)}
+.ledger span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px;background:var(--black);border-radius:3px}
+.grid i{aspect-ratio:1;background:var(--sq);position:relative}
+.grid i.none{background:var(--black)}.grid i.pad{background:var(--page)}
+.grid i.late::after{content:"";position:absolute;inset:32%;border-radius:50%;background:var(--clay)}
+.grid i.open{background:var(--clay)}
+.grid i.st{background:#cdcbc6}
+.wrapg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+.wd{display:grid;grid-template-rows:repeat(7,1fr);font:12px/1 var(--mono);color:var(--ink3);align-items:center;padding:2px 0}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font:13px/1.3 var(--mono);color:var(--ink2)}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:7px;vertical-align:-2px;border-radius:2px;background:var(--sq);box-shadow:inset 0 0 0 1px var(--hair)}
+.key .kl::before{background:radial-gradient(circle,var(--clay) 34%,var(--sq) 38%)}
+.key .ko::before{background:var(--clay);box-shadow:none}.key .kg::before{background:var(--black)}
+.key .ks::before{background:#cdcbc6}
+.cols{display:flex;align-items:flex-end;gap:3px;height:200px}
+.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:6px}
+.cols em{display:block;width:100%;background:currentColor;border-radius:3px 3px 0 0;min-height:2px}
+.cols em.part{opacity:.45}
+.cols small{font:12px/1 var(--mono);white-space:nowrap}
+.cols .v{font:12px/1 var(--mono);opacity:.9}
+.hrs{height:180px;gap:2px}.hrs small{visibility:hidden}.hrs div:nth-child(3n+1) small{visibility:visible}
+.fig{position:relative;min-height:380px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig.sm{min-height:240px}
+svg text{font:12px var(--mono);fill:currentColor}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;font:13px/1.3 var(--mono);color:var(--ink2)}
+.legend i{display:inline-block;width:3px;height:14px;margin-right:8px;vertical-align:-2px;background:var(--clay)}
+.legend i.o{width:2px;background:var(--ink)}.legend i.d{width:8px;height:8px;border-radius:50%;background:var(--ink);opacity:.4;vertical-align:0}
+footer{padding:28px max(5vw,16px,(100% - 1080px)/2) 40px;font:13px/1.5 var(--mono);color:var(--ink3)}
+footer p{margin:0}
+@media(max-width:600px){
+  section{padding-top:60px;gap:22px}
+  .grid{gap:1px;padding:1px}
+  .wrapg{grid-template-columns:minmax(0,1fr)}.wd{display:none}
+  .cols small{font-size:11px}.cols .v{display:none}
+}
+@media(prefers-reduced-motion:reduce){.cell b{transition:none}.pending .cell b{opacity:1;transform:none}html{scroll-snap-type:none}}
+</style>
+</head>
+<body>
+<nav class="bars" id="bars" aria-label="Cards"></nav>
+
+<section class="k-ink" id="cover">
+  <h2>NYT crossword, <%= year %> <span class="en"><%= day(first) %> – <%= day(last) %></span></h2>
+  <div class="ans" data-ans="<%= year %>" data-clue="1"></div>
+  <p class="lede"><%= plural(solves.size, "puzzle") %>. <%= plural((total_seconds / 3600.0).round, "hour") %>.<% if longest %> One <%= span(longest) %>-day streak.<% end %></p>
+  <p class="note">Every saved solve from <%= first.strftime("%B %-d") %> to <%= last.strftime("%B %-d") %>, read from the data folder of nytxw-stats.</p>
+</section>
+
+<section class="k-clay" id="solved">
+  <h2>Puzzles finished this year <span class="en"><%= enum(solves.size) %></span></h2>
+  <div class="ans" data-ans="<%= solves.size %>" data-clue="5"></div>
+  <div class="row2">
+    <p class="lede"><%= num(solves.size - late.size) %> finished on the day they ran.</p>
+    <ul class="ledger">
+      <li><span>Finished late</span><span><%= num(late.size) %></span></li>
+      <li><span>Left unfinished<%= " (#{unfinished.map { day(_1) }.join(", ")})" if unfinished.size.between?(1, 3) %></span><span><%= num(unfinished.size) %></span></li>
+      <li><span>Lifetime, since <%= since %></span><span><%= num(lifetime) %></span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="k-paper" id="year">
+  <h2>The year as a grid <span class="en">(<%= days.size %>)</span></h2>
+  <p class="lede"><%= longest ? "The shaded run is the #{span(longest)}-day streak." : "No same-day streak this year." %><%= " Black squares have no save." if unsaved.positive? %></p>
+  <div class="wrapg"><div class="wd"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="grid" id="grid" role="img" aria-label="Calendar of <%= year %>, <%= day(first) %> to <%= day(last) %>: <%= plural(solves.size - late.size, "day") %> finished on the day, <%= num(late.size) %> late, <%= num(unfinished.size) %> unfinished, and <%= num(unsaved) %> with no save."></div></div>
+  <div class="key"><span>Same day</span><span class="ks">Longest streak</span><span class="kl">Finished late</span><span class="ko">Unfinished</span><span class="kg">No save</span></div>
+</section>
+<% if longest -%>
+
+<section class="k-blue" id="streak">
+  <h2>Longest same-day streak, in days <span class="en"><%= enum(span(longest)) %></span></h2>
+  <div class="ans" data-ans="<%= span(longest) %>" data-clue="9"></div>
+  <div class="row2">
+    <p class="lede"><%= full_day(longest.begin) %> to <%= full_day(longest.end) %>. <%= streak_ending(longest) %></p>
+    <ul class="ledger">
+<% year_streaks.drop(1).take(2).select { span(_1) >= 7 }.each do |s| -%>
+      <li><span><%= streak_range(s) %></span><span><%= plural(span(s), "day") %></span></li>
+<% end -%>
+<% if (prev = previous_best(longest)) -%>
+      <li><span>Best before it, from <%= prev.begin.strftime("%b %Y") %></span><span><%= plural(span(prev), "day") %></span></li>
+<% end -%>
+    </ul>
+  </div>
+</section>
+<% end -%>
+
+<section class="k-teal" id="time">
+  <h2>Hours on the timer <span class="en"><%= enum(timer_hours) %></span></h2>
+  <div class="ans"><div class="ans" data-ans="<%= timer_hours %>" data-clue="12"></div><span class="unit"><%= timer_hours == 1 ? "hour" : "hours" %>,<br><%= plural(timer_minutes, "minute") %></span></div>
+  <p class="lede"><%= clock(mean_seconds) %> a puzzle<%= mean_comparison %>.</p>
+  <div class="cols" id="months" aria-label="Hours solved per month"></div>
+  <p class="note"><%= heaviest_month[:name] %> was the heaviest month at <%= duration(heaviest_month[:seconds]) %>.<% if (part = months.select { _1[:partial] }.map { _1[:name] }).any? %> <%= sentence(part) %> <%= part.size == 1 ? "is" : "are" %> partial, shown lighter.<% end %></p>
+</section>
+
+<section class="k-plum" id="clock">
+  <h2>When the grid gets filled <span class="en"><%= enum(hour12(peak_hour).join(",").delete(".")) %></span></h2>
+  <div class="ans"><div class="ans" data-ans="<%= hour12(peak_hour)[0] %>" data-clue="15"></div><span class="unit"><%= hour12(peak_hour)[1] %></span></div>
+  <p class="lede"><%= plural(hours[peak_hour], "puzzle") %> finished in the <%= hour_name(peak_hour) %> hour.</p>
+  <div class="cols hrs" id="hours" aria-label="Solves finished per hour of the day, <%= Time.now.zone %>"></div>
+  <p class="note"><%= num(peak_window[1]) %> of <%= num(hours.sum) %> finished between <%= hour_name(peak_window[0]) %> and <%= hour_name((peak_window[0] + 4) % 24) %></p>
+</section>
+
+<section class="k-paper" id="week">
+  <h2>Monday to Sunday <span class="en">(7)</span></h2>
+  <p class="lede"><%= weekday_verdict %></p>
+  <div class="legend"><span><i class="d"></i>One <%= year %> solve</span><span><i></i><%= year %> median</span><% if weekdays.any? { _1[:prior] } %><span><i class="o"></i><%= year - 1 %> median</span><% end %></div>
+  <div class="fig" id="weekFig"><svg id="weekSvg" role="img" aria-label="Solve times by weekday, log scale"></svg></div>
+</section>
+<% best, best_ratio = best_relative; worst, worst_ratio = worst_relative -%>
+
+<section class="k-ochre" id="best">
+  <h2>Fastest against its own day <span class="en"><%= enum(clock(best.seconds)) %></span></h2>
+  <div class="ans" data-ans="<%= clock(best.seconds) %>" data-clue="18"></div>
+  <div class="row2">
+    <p class="lede"><%= long_day(best.date) %>. <%= (best_ratio * 100).round %>% of the <%= Date::DAYNAMES[best.date.wday] %> median of <%= clock(median_for(best.date)) %>.</p>
+    <ul class="ledger">
+      <li><span>Fastest of the year, <%= short_day(fastest.date) %></span><span><%= clock(fastest.seconds) %></span></li>
+<% if (sun = fastest(0)) -%>
+      <li><span>Fastest Sunday, <%= day(sun.date) %></span><span><%= clock(sun.seconds) %></span></li>
+<% end -%>
+    </ul>
+  </div>
+</section>
+
+<section class="k-ink" id="worst">
+  <h2>The one that fought back <span class="en"><%= enum(clock(worst.seconds)) %></span></h2>
+  <div class="ans" data-ans="<%= clock(worst.seconds) %>" data-clue="21"></div>
+  <div class="row2">
+    <p class="lede"><%= long_day(worst.date) %>. <%= format("%.1f", worst_ratio) %> times the <%= Date::DAYNAMES[worst.date.wday] %> median.</p>
+    <ul class="ledger">
+<% [[0, "Sunday"], [6, "Saturday"]].each do |w, name| next unless (s = slowest(w)) -%>
+      <li><span>Slowest <%= name %>, <%= day(s.date) %></span><span><%= clock(s.seconds) %></span></li>
+<% end -%>
+    </ul>
+  </div>
+</section>
+
+<section class="k-paper" id="years">
+  <h2><%= plural(years.size, "year") %> of Saturdays <span class="en"><%= enum(lifetime) %></span></h2>
+  <div class="ans" data-ans="<%= lifetime %>" data-clue="24"></div>
+  <p class="lede">Puzzles finished since <%= since %>.<%= saturday_trend %></p>
+  <div class="fig sm" id="satFig"><svg id="satSvg" role="img" aria-label="Median Saturday solve time by year, <%= years.first&.dig(:y) %> to <%= years.last&.dig(:y) %>"></svg></div>
+  <p class="note"><%= saturday_notes %></p>
+</section>
+
+<footer><p>Times are the NYT timer. Hours of day and “same day” use <%= Time.now.zone %>. Data through <%= full_day(last) %><%= "; that day's puzzle was still in progress" if days.last[1] == :open %>. Generated by <code>rake wrapped[<%= year %>]</code>; page designed with Claude.</p></footer>
+
+<script type="application/json" id="data"><%= chart_json %></script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const pad = n => String(n).padStart(2, '0');
+const fmt = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+for (const el of document.querySelectorAll('[data-ans]')) {
+  let first = true;
+  el.innerHTML = [...el.dataset.ans].map(ch => {
+    if (!/\d/.test(ch)) return `<span class="punct">${esc(ch)}</span>`;
+    const sup = first ? `<sup>${esc(el.dataset.clue)}</sup>` : '';
+    first = false;
+    return `<span class="cell">${sup}<b>${esc(ch)}</b></span>`;
+  }).join('');
+  el.setAttribute('aria-label', el.dataset.ans);
+  if (!reduce) el.classList.add('pending');
+}
+
+// Monday-first rows.
+const [y0, m0, d0] = D.days[0][0].split('-').map(Number);
+const offset = (new Date(y0, m0 - 1, d0).getDay() + 6) % 7;
+const [st0, st1] = D.streak || ['', ''];
+const label = { day: '', late: ', finished late', open: ', unfinished', none: 'no save' };
+document.getElementById('grid').innerHTML = '<i class="pad"></i>'.repeat(offset) + D.days.map(([d, s, secs]) => {
+  const cls = s === 'day' ? (d >= st0 && d <= st1 ? 'st' : '') : s;
+  const tip = `${d}: ${s === 'none' ? label.none : fmt(secs || 0) + label[s]}`;
+  return `<i class="${cls}" title="${esc(tip)}"></i>`;
+}).join('');
+
+const cols = (el, items, max) => el.innerHTML = items.map(([lab, v, val, part]) =>
+  `<div title="${esc(val)}"><span class="v">${esc(val)}</span><em class="${part ? 'part' : ''}" style="height:${(max ? v / max * 100 : 0).toFixed(1)}%"></em><small>${esc(lab)}</small></div>`).join('');
+cols(document.getElementById('months'), D.months.map(m => [m.label, m.seconds, (m.seconds / 3600).toFixed(1) + 'h', m.partial]),
+  Math.max(...D.months.map(m => m.seconds)));
+const hl = h => h === 0 ? '12a' : h < 12 ? h + 'a' : h === 12 ? '12p' : (h - 12) + 'p';
+cols(document.getElementById('hours'), D.hours.map((n, h) => [hl(h), n, n, false]), Math.max(...D.hours));
+
+function weekDraw() {
+  const s = document.getElementById('weekSvg'), W = s.clientWidth, H = s.clientHeight;
+  const narrow = W < 520, L = narrow ? 26 : 48, R = narrow ? 58 : 150, T = 4, B = 26;
+  const all = D.weekdays.flatMap(w => w.times.map(t => t[1]).concat(w.prior ? [w.prior] : []));
+  const lo = Math.log(Math.min(...all) * .9), hi = Math.log(Math.max(...all) * 1.1);
+  const x = v => L + (Math.log(v) - lo) / (hi - lo) * (W - L - R);
+  const rh = (H - T - B) / 7;
+  let o = '';
+  for (const m of [2, 3, 5, 10, 20, 35, 60, 90]) {
+    if (Math.log(m * 60) < lo || Math.log(m * 60) > hi) continue;
+    const xx = x(m * 60);
+    o += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H - B}" stroke="var(--hair)"/><text x="${xx}" y="${H - 6}" text-anchor="middle" fill="var(--ink3)">${m}m</text>`;
+  }
+  D.weekdays.forEach((w, i) => {
+    const cy = T + rh * i + rh / 2;
+    o += `<text x="0" y="${cy + 4}">${esc(narrow ? w.name[0] : w.name.slice(0, 3))}</text>`;
+    o += w.times.map(([d, t], j) => `<circle cx="${x(t).toFixed(1)}" cy="${(cy + ((j * 7) % 11 - 5) * rh / 40).toFixed(1)}" r="3.5" fill="var(--ink)" opacity=".32"><title>${esc(d)} ${fmt(t)}</title></circle>`).join('');
+    if (w.prior) o += `<line x1="${x(w.prior)}" x2="${x(w.prior)}" y1="${cy - rh * .34}" y2="${cy + rh * .34}" stroke="var(--ink)" stroke-width="2"/>`;
+    if (!w.median) return;
+    o += `<line x1="${x(w.median)}" x2="${x(w.median)}" y1="${cy - rh * .4}" y2="${cy + rh * .4}" stroke="var(--clay)" stroke-width="3.5"/>`;
+    let dtxt = '';
+    if (w.prior) {
+      const dlt = Math.round(w.median - w.prior), a = Math.abs(dlt);
+      dtxt = (dlt > 0 ? '+' : dlt < 0 ? '−' : '±') + (a >= 60 ? fmt(a) : a + 's');
+    }
+    o += `<text x="${W}" y="${cy + 4}" text-anchor="end">${narrow ? '' : fmt(w.median) + '  '}<tspan fill="var(--ink2)">${dtxt}</tspan></text>`;
+  });
+  s.innerHTML = o;
+}
+function satDraw() {
+  const s = document.getElementById('satSvg'), W = s.clientWidth, H = s.clientHeight;
+  const ys = D.years, L = 40, R = 16, T = 24, B = 24;
+  if (ys.length < 2) return;
+  const top = Math.ceil(Math.max(...ys.map(d => d.sat)) / 600) * 600;
+  const x = i => L + i / (ys.length - 1) * (W - L - R);
+  const y = v => T + (1 - v / top) * (H - T - B);
+  const step = W < 520 ? Math.ceil(ys.length / 5) : 1;
+  const slow = ys.reduce((a, b) => b.sat > a.sat ? b : a), fast = ys.reduce((a, b) => b.sat < a.sat ? b : a), last = ys[ys.length - 1];
+  let o = '';
+  for (let m = 0; m <= top / 60; m += top > 3600 ? 20 : 10)
+    o += `<line x1="${L}" x2="${W - R}" y1="${y(m * 60)}" y2="${y(m * 60)}" stroke="var(--hair)"/><text x="${L - 8}" y="${y(m * 60) + 4}" text-anchor="end" fill="var(--ink3)">${m}m</text>`;
+  o += `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${ys.map((d, i) => `${x(i)},${y(d.sat)}`).join(' ')}"/>`;
+  ys.forEach((d, i) => {
+    const key = d === slow || d === fast || d === last;
+    o += `<circle cx="${x(i)}" cy="${y(d.sat)}" r="${key ? 5 : 3}" fill="${key ? 'var(--clay)' : 'var(--ink)'}"><title>${d.y}: ${fmt(d.sat)} (${d.n} solves)</title></circle>`;
+    if (key && !(W < 520 && d === fast && d !== last && i >= ys.length - 2)) o += `<text x="${x(i)}" y="${y(d.sat) - 10}" text-anchor="${i === ys.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}">${fmt(d.sat)}</text>`;
+    if (i % step === 0 || i === ys.length - 1) o += `<text x="${x(i)}" y="${H - 4}" text-anchor="middle" fill="var(--ink3)">${W < 520 ? "'" + String(d.y).slice(2) : d.y}</text>`;
+  });
+  s.innerHTML = o;
+}
+const weekRo = new ResizeObserver(weekDraw); weekRo.observe(document.getElementById('weekSvg'));
+const satRo = new ResizeObserver(satDraw); satRo.observe(document.getElementById('satSvg'));
+
+const secs = [...document.querySelectorAll('section')];
+const bars = document.getElementById('bars');
+bars.innerHTML = secs.map((s, i) => `<button type="button" aria-label="Card ${i + 1} of ${secs.length}"></button>`).join('');
+const btns = [...bars.children];
+btns.forEach((b, i) => b.addEventListener('click', () => secs[i].scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })));
+let cur = 0;
+const show = i => {
+  cur = i;
+  bars.style.setProperty('--on', getComputedStyle(secs[i]).color);
+  btns.forEach((b, j) => b.classList.toggle('on', j <= i));
+  secs[i].querySelectorAll('.pending').forEach(a => {
+    a.classList.remove('pending');
+    a.querySelectorAll('.cell b').forEach((b, k) => b.style.transitionDelay = k * 110 + 'ms');
+  });
+};
+const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && show(secs.indexOf(e.target))), { threshold: .55 });
+secs.forEach(s => io.observe(s));
+show(0);
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const d = { ArrowDown: 1, ArrowRight: 1, j: 1, ArrowUp: -1, ArrowLeft: -1, k: -1 }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  secs[Math.max(0, Math.min(secs.length - 1, cur + d))].scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+});
+}
+</script>
+</body>
+</html>

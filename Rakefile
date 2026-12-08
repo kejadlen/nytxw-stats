@@ -101,6 +101,19 @@ task :cookie do
   LOGGER.info("Updated NYT_S secret")
 end
 
+desc "Render a year-in-review page to out/wrapped-YEAR.html"
+task :wrapped, [:year] do |t, args|
+  require_relative "wrapped"
+
+  args.with_defaults(year: Date.today.year)
+  year = Integer(args.year)
+
+  mkdir_p "out"
+  path = "out/wrapped-#{year}.html"
+  File.write(path, Wrapped.render(year))
+  LOGGER.info("Wrote #{path}")
+end
+
 desc "Fetch the crossword data for a given date"
 task :fetch, [:date] do |t, args|
   date = Date.iso8601(args.fetch(:date))
